@@ -59,6 +59,8 @@ jobs:
         run: git submodule foreach --recursive 'git lfs pull'
 
       - name: Install pinned Rust toolchain and Android targets
+        env:
+          TERM: xterm
         run: ./scripts/setup-rust.sh
 
       - name: Configure XoniGram build

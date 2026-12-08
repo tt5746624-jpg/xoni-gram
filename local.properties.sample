@@ -23,10 +23,10 @@ keystore.file=
 google_services.file=
 
 ## Package name
-app.id=org.example.tgx
+app.id=com.xonigram
 
 ## Project name
-app.name=TGX Example
+app.name=XoniGram
 
 ## Link to the app's website. If unavailable, link to the market page could be used.
 app.download_url=https://telegram.org/dlx

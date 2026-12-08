@@ -1,0 +1,85 @@
+name: Build XoniGram APK
+
+on:
+  push:
+    branches: [moe]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xonigram-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build signed Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out repository and submodules
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: recursive
+          lfs: true
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "cmake;3.22.1" \
+            "ndk;30.0.16248370"
+
+      - name: Fetch LFS objects in submodules
+        run: git submodule foreach --recursive 'git lfs pull'
+
+      - name: Install pinned Rust toolchain and Android targets
+        run: ./scripts/setup-rust.sh
+
+      - name: Configure XoniGram build
+        shell: bash
+        run: |
+          cat > local.properties <<EOF
+          sdk.dir=${ANDROID_HOME}
+          rust.dir=$(rustup show home)
+          app.id=com.xonigram
+          app.name=XoniGram
+          telegram.api_id=94575
+          telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2
+          EOF
+
+      - name: Build debug APK (Android Gradle Plugin debug signing)
+        run: ./gradlew :app:assembleLatestDebug -Pabi=arm64 --no-daemon --stacktrace
+
+      - name: Verify APK signature and report checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=$(find app/build/outputs/apk/latest/debug -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"
+          sha256sum "$apk" | tee app/build/outputs/apk/latest/debug/SHA256SUMS.txt
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: XoniGram-signed-APK-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/latest/debug/*.apk
+            app/build/outputs/apk/latest/debug/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90

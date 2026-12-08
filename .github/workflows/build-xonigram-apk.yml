@@ -71,6 +71,7 @@ jobs:
           rust.dir=$(rustup show home)
           app.id=com.xonigram
           app.name=XoniGram
+          app.disable_signing=true
           telegram.api_id=94575
           telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2
           EOF

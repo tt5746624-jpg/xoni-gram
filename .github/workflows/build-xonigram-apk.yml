@@ -14,9 +14,28 @@ concurrency:
 
 jobs:
   build:
-    name: Build XoniGram APKs
+    name: Build XoniGram ${{ matrix.variant.label }} APK
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - flavor: lollipop
+            gradleFlavor: Lollipop
+            label: "Android 5.0-5.1 (API 21-22)"
+          - flavor: marshmallow
+            gradleFlavor: Marshmallow
+            label: "Android 6 (API 23)"
+          - flavor: nop
+            gradleFlavor: Nop
+            label: "Android 7-9 (API 24-28)"
+          - flavor: qrs
+            gradleFlavor: Qrs
+            label: "Android 10-12 (API 29-32)"
+          - flavor: latest
+            gradleFlavor: Latest
+            label: "Android 13+ (API 33+)"
     steps:
       - name: Check out repository and submodules
         uses: actions/checkout@v4
@@ -77,13 +96,13 @@ jobs:
           EOF
 
       - name: Build unsigned production release APK
-        run: ./gradlew :app:assembleLatestRelease -Pabi=arm64 --no-daemon --stacktrace
+        run: ./gradlew ":app:assemble${{ matrix.variant.gradleFlavor }}Release" -Pabi=arm64 --no-daemon --stacktrace
 
       - name: Validate package identity and checksum release APK
         shell: bash
         run: |
           set -euo pipefail
-          release_apk=$(find app/build/outputs/apk/latest/release -type f -name '*.apk' -print -quit)
+          release_apk=$(find "app/build/outputs/apk/${{ matrix.variant.flavor }}/release" -type f -name '*.apk' -print -quit)
           test -n "$release_apk"
           "$ANDROID_HOME/build-tools/$(scripts/read-property.sh version.properties version.build_tools)/aapt" dump badging "$release_apk" | grep -F "package: name='com.xonigram'"
           (cd "$(dirname "$release_apk")" && sha256sum "$(basename "$release_apk")" > SHA256SUMS-UNSIGNED.txt)
@@ -91,9 +110,9 @@ jobs:
       - name: Upload unsigned release APK
         uses: actions/upload-artifact@v4
         with:
-          name: XoniGram-release-unsigned-${{ github.sha }}
+          name: XoniGram-${{ matrix.variant.flavor }}-unsigned-${{ github.sha }}
           path: |
-            app/build/outputs/apk/latest/release/*.apk
-            app/build/outputs/apk/latest/release/SHA256SUMS-UNSIGNED.txt
+            app/build/outputs/apk/${{ matrix.variant.flavor }}/release/*.apk
+            app/build/outputs/apk/${{ matrix.variant.flavor }}/release/SHA256SUMS-UNSIGNED.txt
           if-no-files-found: error
           retention-days: 90

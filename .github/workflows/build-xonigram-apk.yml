@@ -76,29 +76,23 @@ jobs:
           telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2
           EOF
 
-      - name: Build debug and unsigned release APKs
-        run: ./gradlew :app:assembleLatestDebug :app:assembleLatestRelease -Pabi=arm64 --no-daemon --stacktrace
+      - name: Build unsigned production release APK
+        run: ./gradlew :app:assembleLatestRelease -Pabi=arm64 --no-daemon --stacktrace
 
-      - name: Verify debug signature and checksum both APKs
+      - name: Validate package identity and checksum release APK
         shell: bash
         run: |
           set -euo pipefail
-          debug_apk=$(find app/build/outputs/apk/latest/debug -type f -name '*.apk' -print -quit)
           release_apk=$(find app/build/outputs/apk/latest/release -type f -name '*.apk' -print -quit)
-          test -n "$debug_apk"
           test -n "$release_apk"
-          BUILD_TOOLS="$(scripts/read-property.sh version.properties version.build_tools)"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$debug_apk"
-          (cd "$(dirname "$debug_apk")" && sha256sum "$(basename "$debug_apk")" > SHA256SUMS.txt)
+          "$ANDROID_HOME/build-tools/$(scripts/read-property.sh version.properties version.build_tools)/aapt" dump badging "$release_apk" | grep -F "package: name='com.xonigram'"
           (cd "$(dirname "$release_apk")" && sha256sum "$(basename "$release_apk")" > SHA256SUMS-UNSIGNED.txt)
 
-      - name: Upload debug and release APKs
+      - name: Upload unsigned release APK
         uses: actions/upload-artifact@v4
         with:
-          name: XoniGram-APKs-${{ github.sha }}
+          name: XoniGram-release-unsigned-${{ github.sha }}
           path: |
-            app/build/outputs/apk/latest/debug/*.apk
-            app/build/outputs/apk/latest/debug/SHA256SUMS.txt
             app/build/outputs/apk/latest/release/*.apk
             app/build/outputs/apk/latest/release/SHA256SUMS-UNSIGNED.txt
           if-no-files-found: error

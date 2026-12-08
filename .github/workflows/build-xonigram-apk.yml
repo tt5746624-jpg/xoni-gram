@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build signed Android APK
+    name: Build XoniGram APKs
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -76,25 +76,30 @@ jobs:
           telegram.api_hash=a3406de8d171bb422bb6ddf3bbd800e2
           EOF
 
-      - name: Build debug APK (Android Gradle Plugin debug signing)
-        run: ./gradlew :app:assembleLatestDebug -Pabi=arm64 --no-daemon --stacktrace
+      - name: Build debug and unsigned release APKs
+        run: ./gradlew :app:assembleLatestDebug :app:assembleLatestRelease -Pabi=arm64 --no-daemon --stacktrace
 
-      - name: Verify APK signature and report checksum
+      - name: Verify debug signature and checksum both APKs
         shell: bash
         run: |
           set -euo pipefail
-          apk=$(find app/build/outputs/apk/latest/debug -type f -name '*.apk' -print -quit)
-          test -n "$apk"
+          debug_apk=$(find app/build/outputs/apk/latest/debug -type f -name '*.apk' -print -quit)
+          release_apk=$(find app/build/outputs/apk/latest/release -type f -name '*.apk' -print -quit)
+          test -n "$debug_apk"
+          test -n "$release_apk"
           BUILD_TOOLS="$(scripts/read-property.sh version.properties version.build_tools)"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$apk"
-          sha256sum "$apk" | tee app/build/outputs/apk/latest/debug/SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$debug_apk"
+          (cd "$(dirname "$debug_apk")" && sha256sum "$(basename "$debug_apk")" > SHA256SUMS.txt)
+          (cd "$(dirname "$release_apk")" && sha256sum "$(basename "$release_apk")" > SHA256SUMS-UNSIGNED.txt)
 
-      - name: Upload signed APK
+      - name: Upload debug and release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: XoniGram-signed-APK-${{ github.sha }}
+          name: XoniGram-APKs-${{ github.sha }}
           path: |
             app/build/outputs/apk/latest/debug/*.apk
             app/build/outputs/apk/latest/debug/SHA256SUMS.txt
+            app/build/outputs/apk/latest/release/*.apk
+            app/build/outputs/apk/latest/release/SHA256SUMS-UNSIGNED.txt
           if-no-files-found: error
           retention-days: 90
